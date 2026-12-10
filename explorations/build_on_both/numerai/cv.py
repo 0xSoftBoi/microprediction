@@ -7,7 +7,7 @@ cross-validation must be the *era*, split in time order, with a purge gap betwee
 train and test. This module provides:
 
   * TimeSeriesSplitGroups  - walk-forward, era-atomic splitter (after mdo's
-    classic forum post) with a one-era purge.
+    classic forum post) with a purge gap sized to the target horizon (8 eras for 20D, 16 for 60D).
   * numerai_corr           - the official CORR transform (rank -> gaussianize ->
     power 1.5 -> Pearson).
   * era_scores / summarize  - per-era correlation, mean, std, and Sharpe.
@@ -25,11 +25,11 @@ from scipy.stats import norm
 class TimeSeriesSplitGroups:
     """Walk-forward CV where each fold's test set is a future block of eras.
 
-    A one-era purge is dropped from the end of each training block so the
-    (forward-looking) training target cannot overlap the test eras.
+    `purge` eras are dropped from the end of each training block. Use 8 for
+    20-day targets and 16 for 60-day targets; a one-era gap is not sufficient.
     """
 
-    def __init__(self, n_splits: int = 4, purge: int = 1):
+    def __init__(self, n_splits: int = 4, purge: int = 8):
         if n_splits < 1:
             raise ValueError("n_splits must be at least 1")
         if purge < 0:

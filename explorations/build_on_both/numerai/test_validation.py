@@ -4,7 +4,7 @@ import numpy as np
 import pandas as pd
 
 from cv import TimeSeriesSplitGroups
-from submit import neutralize
+from submit import _purge_eras_for_target, neutralize
 
 
 class EraSplitTests(unittest.TestCase):
@@ -23,6 +23,9 @@ class EraSplitTests(unittest.TestCase):
         self.assertEqual(set(eras[train]), {"alpha"})
         self.assertEqual(set(eras[test]), {"beta"})
 
+    def test_default_purge_covers_twenty_day_targets(self):
+        self.assertEqual(TimeSeriesSplitGroups().purge, 8)
+
     def test_rejects_insufficient_groups_and_invalid_configuration(self):
         with self.assertRaises(ValueError):
             TimeSeriesSplitGroups(n_splits=0)
@@ -30,6 +33,13 @@ class EraSplitTests(unittest.TestCase):
             TimeSeriesSplitGroups(purge=-1)
         with self.assertRaisesRegex(ValueError, "distinct eras"):
             list(TimeSeriesSplitGroups(n_splits=3).split(np.zeros((4, 1)), groups=["era1", "era2", "era3", "era3"]))
+
+
+class TargetPurgeTests(unittest.TestCase):
+    def test_target_horizon_selects_documented_purge(self):
+        self.assertEqual(_purge_eras_for_target("target"), 8)
+        self.assertEqual(_purge_eras_for_target("target_teager2b_20"), 8)
+        self.assertEqual(_purge_eras_for_target("target_jupiter_60"), 16)
 
 
 class NeutralizationTests(unittest.TestCase):

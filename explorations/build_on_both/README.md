@@ -99,7 +99,7 @@ upgraded with a proper inductive conformal predictor fit on the reference window
   raw feature exposure), and packages a `predict()` for **Model Upload** (Numerai
   runs it every round). A `--cv` flag runs proper era-wise CV before you commit.
 - `cv.py` — a reusable **`TimeSeriesSplitGroups`** (walk-forward, era-atomic,
-  purged) plus the official **`numerai_corr`** transform and per-era Sharpe scoring.
+  purged by horizon: 8 eras for 20D targets, 16 for 60D) plus the official **`numerai_corr`** transform and per-era Sharpe scoring.
   Random K-fold *leaks* on Numerai (correlated eras, forward-looking targets); this
   is the correct validation.
 

@@ -62,11 +62,18 @@ def _lgbm():
 
 def neutralize(predictions: pd.Series, features: pd.DataFrame, proportion: float) -> pd.Series:
     """Subtract the linear feature-exposure component from predictions."""
-    if proportion <= 0:
+    if not 0.0 <= proportion <= 1.0:
+        raise ValueError("neutralization proportion must be in [0, 1]")
+    if proportion == 0:
         return predictions
-    f = features.to_numpy(dtype=np.float32)
-    p = predictions.to_numpy(dtype=np.float32).reshape(-1, 1)
-    exposure = f @ np.linalg.pinv(f) @ p
+    f = features.to_numpy(dtype=np.float64)
+    p = predictions.to_numpy(dtype=np.float64).reshape(-1, 1)
+    if f.ndim != 2 or f.shape[0] != p.shape[0]:
+        raise ValueError("features and predictions must have the same number of rows")
+    # Solve the least-squares projection directly. Forming f @ pinv(f) creates
+    # an N×N matrix (quadratic memory) and is unusable at Numerai row counts.
+    coefficients, *_ = np.linalg.lstsq(f, p, rcond=None)
+    exposure = f @ coefficients
     out = (p - proportion * exposure).ravel()
     out = (out - out.mean()) / (out.std() + 1e-12)
     return pd.Series(out, index=predictions.index)

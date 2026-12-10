@@ -35,7 +35,7 @@ class EraSplitTests(unittest.TestCase):
 class NeutralizationTests(unittest.TestCase):
     def test_full_neutralization_is_orthogonal_to_feature_space(self):
         rng = np.random.default_rng(7)
-        features = pd.DataFrame(rng.normal(size=(500, 8)))
+        features = pd.DataFrame(np.column_stack([np.ones(500), rng.normal(size=(500, 8))]))
         predictions = pd.Series(features.to_numpy() @ rng.normal(size=8) + rng.normal(size=500))
         result = neutralize(predictions, features, 1.0)
         np.testing.assert_allclose(features.to_numpy().T @ result.to_numpy(), 0.0, atol=1e-8)

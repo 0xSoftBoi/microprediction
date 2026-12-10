@@ -11,6 +11,7 @@ on:
     branches: [master]
     paths:
       - "explorations/build_on_both/numerai/**"
+      - "explorations/build_on_both/crunchdao_structural_break/**"
 
 permissions:
   contents: read

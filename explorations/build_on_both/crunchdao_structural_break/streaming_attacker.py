@@ -9,8 +9,7 @@ Cotton's `midone` `Attacker` interface.
 
 This file provides a `BreakAttacker` that:
   * builds a reference distribution from the pre-break history,
-  * for each new streamed point, updates an online CUSUM plus a parametric
-    Gaussian tail-surprise heuristic against that reference,
+  * for each new streamed point, updates level-shift and variance-shift CUSUMs against that reference,
   * returns a monotone, ever-growing break score (good for ROC-AUC ranking).
 
 It subclasses midone's `Attacker` when installed (so it drops straight into the
@@ -102,7 +101,7 @@ class BreakAttacker(_MidoneAttacker):
 
         # A standardized reference has E[z²] ~= 1. A two-sided CUSUM on
         # z² - 1 reacts to sustained variance increases or decreases without
-        # pretending that fitted Gaussian tail areas are conformal p-values.
+        # without relying on Gaussian tail areas or claiming conformal validity.
         variance_residual = z * z - 1.0
         self._variance_cusum_pos = max(
             0.0, self._variance_cusum_pos + variance_residual - self.variance_k

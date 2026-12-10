@@ -48,7 +48,8 @@ source — otherwise you're doing data engineering, not modeling.
   vector keeps a fixed length and the ensemble degrades gracefully if any are absent.
 - `streaming_attacker.py` — a **`BreakAttacker`** for the separate $100k **Real-Time
   (streaming) edition**, where points arrive one at a time. It combines an online
-  CUSUM with a conformal-style betting martingale into a monotone break score, and
+  CUSUM with a parametric Gaussian tail-surprise heuristic into a monotone ranking score; it is
+  explicitly not a calibrated conformal martingale or false-alarm guarantee, and
   subclasses Cotton's `midone` `Attacker` when installed (falls back to a
   self-contained base so it runs anywhere).
 

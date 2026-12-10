@@ -5,6 +5,7 @@ on:
     branches: [master]
     paths:
       - "explorations/build_on_both/numerai/**"
+      - "explorations/build_on_both/crunchdao_structural_break/**"
       - ".github/workflows/numerai-validation.yml"
   push:
     branches: [master]
@@ -28,3 +29,6 @@ jobs:
       - name: Test era splitting and neutralization
         working-directory: explorations/build_on_both/numerai
         run: python -m unittest test_validation -v
+      - name: Test streaming break detector
+        working-directory: explorations/build_on_both/crunchdao_structural_break
+        run: python -m unittest test_streaming_attacker -v

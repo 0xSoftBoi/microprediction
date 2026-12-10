@@ -10,8 +10,8 @@ martingales) are built for.
 
 This file provides a `BreakAttacker` that:
   * builds a reference distribution from the pre-break history,
-  * for each new streamed point, updates an online CUSUM + a conformal-style
-    exceedance martingale against that reference,
+  * for each new streamed point, updates an online CUSUM plus a parametric
+    Gaussian tail-surprise heuristic against that reference,
   * returns a monotone, ever-growing break score (good for ROC-AUC ranking).
 
 It subclasses midone's `Attacker` when installed (so it drops straight into the
@@ -51,13 +51,19 @@ class BreakAttacker(_MidoneAttacker):
 
     Two complementary online signals, combined:
       * Standardized CUSUM of deviations from the reference mean (level shifts).
-      * A conformal-style martingale on |z| exceedances vs the reference scale
-        (distribution/variance shifts). Under "no break" (exchangeable with the
-        reference) it stays ~bounded; it grows when the stream departs.
+      * A parametric Gaussian tail-surprise accumulator on |z| (distribution/
+        variance shifts). This is a heuristic score, not a conformal p-value,
+        calibrated e-process, or false-alarm guarantee.
     """
 
     def __init__(self, warmup: int = 50, cusum_k: float = 0.5, epsilon: float = 1e-6):
         super().__init__()
+        if warmup < 2:
+            raise ValueError("warmup must be at least 2")
+        if not np.isfinite(cusum_k) or cusum_k < 0:
+            raise ValueError("cusum_k must be finite and non-negative")
+        if not np.isfinite(epsilon) or not 0 < epsilon <= 1:
+            raise ValueError("epsilon must be finite and in (0, 1]")
         self.warmup = warmup
         self.cusum_k = cusum_k          # slack: ignore drifts smaller than k*sigma
         self.epsilon = epsilon
@@ -67,7 +73,7 @@ class BreakAttacker(_MidoneAttacker):
         self._ready = False
         self._cusum_pos = 0.0
         self._cusum_neg = 0.0
-        self._log_wealth = 0.0          # log of the betting martingale
+        self._tail_surprise = 0.0       # heuristic cumulative -log Gaussian tail probability
         self._score = 0.0
 
     def _finalize_reference(self) -> None:
@@ -94,15 +100,15 @@ class BreakAttacker(_MidoneAttacker):
         self._cusum_neg = max(0.0, self._cusum_neg - z - self.cusum_k)
         cusum = max(self._cusum_pos, self._cusum_neg)
 
-        # Conformal-style bet: reference exceedance prob p ~ 2*(1 - Phi(|z|)).
-        # Bet against exchangeability; wealth compounds when |z| is surprising.
-        from math import erf, sqrt, log
-        p = max(self.epsilon, min(1.0, 2.0 * (1.0 - 0.5 * (1.0 + erf(abs(z) / sqrt(2))))))
-        self._log_wealth += log((1.0 - 0.5) + 0.5 * (1.0 / p) * 0.5)  # calibrated small bet
-        self._log_wealth = max(0.0, self._log_wealth)  # reset floor (no credit for calm)
+        # Parametric Gaussian two-sided tail. Since mu/sigma are estimated from
+        # a finite warmup window, this is not a conformal p-value and does not
+        # provide a martingale or false-alarm guarantee.
+        from math import erf, log, sqrt
+        p = max(self.epsilon, min(1.0, 1.0 - erf(abs(z) / sqrt(2))))
+        self._tail_surprise += min(-log(p), 20.0)
 
-        # Monotone score: never decreases, so it ranks "broke earlier/harder" high.
-        self._score = max(self._score, cusum + self._log_wealth)
+        # Monotone ranking score, not a calibrated probability.
+        self._score = max(self._score, cusum + self._tail_surprise)
 
     def predict(self, horizon: int = 1) -> float:
         """Return the current cumulative break score (>= 0, non-decreasing)."""

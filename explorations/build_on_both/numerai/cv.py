@@ -15,6 +15,8 @@ train and test. This module provides:
 
 from __future__ import annotations
 
+import re
+
 import numpy as np
 import pandas as pd
 from scipy.stats import norm
@@ -28,6 +30,10 @@ class TimeSeriesSplitGroups:
     """
 
     def __init__(self, n_splits: int = 4, purge: int = 1):
+        if n_splits < 1:
+            raise ValueError("n_splits must be at least 1")
+        if purge < 0:
+            raise ValueError("purge must be non-negative")
         self.n_splits = n_splits
         self.purge = purge
 
@@ -35,8 +41,28 @@ class TimeSeriesSplitGroups:
         if groups is None:
             raise ValueError("groups (era per row) is required")
         groups = np.asarray(groups)
+        if groups.ndim != 1:
+            raise ValueError("groups must be a one-dimensional era label array")
         idx = np.arange(len(groups))
-        unique_eras = np.unique(groups)  # np.unique returns sorted
+        # Numerai labels are strings (era1, era2, ..., era10). np.unique sorts
+        # strings lexicographically, which silently puts era10 before era2 and
+        # invalidates walk-forward validation. Sort numeric era labels by their
+        # suffix; for other label schemes, preserve first-seen dataset order.
+        observed = list(pd.unique(groups))
+        numeric_eras = [re.fullmatch(r"era(\\d+)", str(era), flags=re.IGNORECASE) for era in observed]
+        if all(match is not None for match in numeric_eras):
+            unique_eras = np.asarray(
+                [era for _, era in sorted(
+                    zip((int(match.group(1)) for match in numeric_eras), observed),
+                    key=lambda pair: pair[0],
+                )]
+            )
+        else:
+            unique_eras = np.asarray(observed)
+        if len(unique_eras) < self.n_splits + 1:
+            raise ValueError(
+                f"need at least {self.n_splits + 1} distinct eras, got {len(unique_eras)}"
+            )
         blocks = np.array_split(unique_eras, self.n_splits + 1)
 
         for i in range(self.n_splits):

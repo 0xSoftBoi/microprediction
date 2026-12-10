@@ -3,4 +3,5 @@ lightgbm
 cloudpickle
 pandas
 numpy
+scipy
 pyarrow

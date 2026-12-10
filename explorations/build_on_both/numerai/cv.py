@@ -49,7 +49,7 @@ class TimeSeriesSplitGroups:
         # invalidates walk-forward validation. Sort numeric era labels by their
         # suffix; for other label schemes, preserve first-seen dataset order.
         observed = list(pd.unique(groups))
-        numeric_eras = [re.fullmatch(r"era(\\d+)", str(era), flags=re.IGNORECASE) for era in observed]
+        numeric_eras = [re.fullmatch(r"era(\d+)", str(era), flags=re.IGNORECASE) for era in observed]
         if all(match is not None for match in numeric_eras):
             unique_eras = np.asarray(
                 [era for _, era in sorted(

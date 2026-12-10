@@ -1,0 +1,30 @@
+name: numerai-validation
+
+on:
+  pull_request:
+    branches: [master]
+    paths:
+      - "explorations/build_on_both/numerai/**"
+      - ".github/workflows/numerai-validation.yml"
+  push:
+    branches: [master]
+    paths:
+      - "explorations/build_on_both/numerai/**"
+
+permissions:
+  contents: read
+
+jobs:
+  validation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install focused validation dependencies
+        run: python -m pip install numpy pandas scipy numerapi
+      - name: Test era splitting and neutralization
+        working-directory: explorations/build_on_both/numerai
+        run: python -m unittest test_validation -v

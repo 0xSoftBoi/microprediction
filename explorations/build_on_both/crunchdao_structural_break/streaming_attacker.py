@@ -4,9 +4,8 @@ CrunchDAO — Structural Break "Real-Time Edition" ($100k, streaming) starter.
 Unlike the Open Benchmark (batch: whole before/after series at once), the 2026
 Real-Time edition reveals observations ONE AT A TIME after a historical reference
 segment, and you emit a cumulative "a break has occurred" score after each point,
-with no look-ahead. That is an online change-point problem, which is exactly what
-Peter Cotton's `midone` `Attacker` interface (and online conformal test
-martingales) are built for.
+with no look-ahead. That is an online change-point problem, which fits Peter
+Cotton's `midone` `Attacker` interface.
 
 This file provides a `BreakAttacker` that:
   * builds a reference distribution from the pre-break history,
@@ -51,29 +50,30 @@ class BreakAttacker(_MidoneAttacker):
 
     Two complementary online signals, combined:
       * Standardized CUSUM of deviations from the reference mean (level shifts).
-      * A parametric Gaussian tail-surprise accumulator on |z| (distribution/
-        variance shifts). This is a heuristic score, not a conformal p-value,
-        calibrated e-process, or false-alarm guarantee.
+      * A two-sided CUSUM on z²−1 (variance shifts under a standardized,
+        unit-variance reference). This is a ranking heuristic, not a calibrated
+        test or false-alarm guarantee.
     """
 
-    def __init__(self, warmup: int = 50, cusum_k: float = 0.5, epsilon: float = 1e-6):
+    def __init__(self, warmup: int = 50, cusum_k: float = 0.5, variance_k: float = 0.5):
         super().__init__()
         if warmup < 2:
             raise ValueError("warmup must be at least 2")
         if not np.isfinite(cusum_k) or cusum_k < 0:
             raise ValueError("cusum_k must be finite and non-negative")
-        if not np.isfinite(epsilon) or not 0 < epsilon <= 1:
-            raise ValueError("epsilon must be finite and in (0, 1]")
+        if not np.isfinite(variance_k) or variance_k < 0:
+            raise ValueError("variance_k must be finite and non-negative")
         self.warmup = warmup
-        self.cusum_k = cusum_k          # slack: ignore drifts smaller than k*sigma
-        self.epsilon = epsilon
+        self.cusum_k = cusum_k          # level-shift slack in standard deviations
+        self.variance_k = variance_k    # variance-shift slack in z² units
         self._ref: list[float] = []
         self._mu = 0.0
         self._sigma = 1.0
         self._ready = False
         self._cusum_pos = 0.0
         self._cusum_neg = 0.0
-        self._tail_surprise = 0.0       # heuristic cumulative -log Gaussian tail probability
+        self._variance_cusum_pos = 0.0
+        self._variance_cusum_neg = 0.0
         self._score = 0.0
 
     def _finalize_reference(self) -> None:
@@ -100,15 +100,20 @@ class BreakAttacker(_MidoneAttacker):
         self._cusum_neg = max(0.0, self._cusum_neg - z - self.cusum_k)
         cusum = max(self._cusum_pos, self._cusum_neg)
 
-        # Parametric Gaussian two-sided tail. Since mu/sigma are estimated from
-        # a finite warmup window, this is not a conformal p-value and does not
-        # provide a martingale or false-alarm guarantee.
-        from math import erf, log, sqrt
-        p = max(self.epsilon, min(1.0, 1.0 - erf(abs(z) / sqrt(2))))
-        self._tail_surprise += min(-log(p), 20.0)
+        # A standardized reference has E[z²] ~= 1. A two-sided CUSUM on
+        # z² - 1 reacts to sustained variance increases or decreases without
+        # pretending that fitted Gaussian tail areas are conformal p-values.
+        variance_residual = z * z - 1.0
+        self._variance_cusum_pos = max(
+            0.0, self._variance_cusum_pos + variance_residual - self.variance_k
+        )
+        self._variance_cusum_neg = max(
+            0.0, self._variance_cusum_neg - variance_residual - self.variance_k
+        )
+        variance_cusum = max(self._variance_cusum_pos, self._variance_cusum_neg)
 
         # Monotone ranking score, not a calibrated probability.
-        self._score = max(self._score, cusum + self._tail_surprise)
+        self._score = max(self._score, cusum + variance_cusum)
 
     def predict(self, horizon: int = 1) -> float:
         """Return the current cumulative break score (>= 0, non-decreasing)."""

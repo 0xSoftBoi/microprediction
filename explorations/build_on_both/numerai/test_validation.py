@@ -36,7 +36,7 @@ class NeutralizationTests(unittest.TestCase):
     def test_full_neutralization_is_orthogonal_to_feature_space(self):
         rng = np.random.default_rng(7)
         features = pd.DataFrame(np.column_stack([np.ones(500), rng.normal(size=(500, 8))]))
-        predictions = pd.Series(features.to_numpy() @ rng.normal(size=8) + rng.normal(size=500))
+        predictions = pd.Series(features.to_numpy() @ rng.normal(size=9) + rng.normal(size=500))
         result = neutralize(predictions, features, 1.0)
         np.testing.assert_allclose(features.to_numpy().T @ result.to_numpy(), 0.0, atol=1e-8)
 
@@ -45,7 +45,7 @@ class NeutralizationTests(unittest.TestCase):
         predictions = pd.Series(3 * features["x"].to_numpy() + np.sin(np.arange(100)))
         full = neutralize(predictions, features, 1.0)
         half = neutralize(predictions, features, 0.5)
-        self.assertGreater(abs(float(features.to_numpy().T @ half.to_numpy())), abs(float(features.to_numpy().T @ full.to_numpy())) + 1e-8)
+        self.assertGreater(abs((features.to_numpy().T @ half.to_numpy()).item()), abs((features.to_numpy().T @ full.to_numpy()).item()) + 1e-8)
 
     def test_invalid_proportion_is_rejected(self):
         features = pd.DataFrame({"x": [0.0, 1.0]})

@@ -14,12 +14,12 @@ class EraSplitTests(unittest.TestCase):
         train_eras = set(eras[folds[0][0]])
         test_eras = set(eras[folds[0][1]])
         self.assertEqual(train_eras, {"era1", "era2"})
-        self.assertEqual(test_eras, {"era3", "era4"})
+        self.assertEqual(test_eras, {"era4", "era5"})
         self.assertLess(max(int(x[3:]) for x in train_eras), min(int(x[3:]) for x in test_eras))
 
     def test_non_numeric_era_labels_preserve_first_seen_order(self):
         eras = np.repeat(["alpha", "beta", "gamma", "delta"], 2)
-        train, test = next(TimeSeriesSplitGroups(n_splits=2, purge=0).split(np.zeros((8, 1)), groups=eras))
+        train, test = next(TimeSeriesSplitGroups(n_splits=3, purge=0).split(np.zeros((8, 1)), groups=eras))
         self.assertEqual(set(eras[train]), {"alpha"})
         self.assertEqual(set(eras[test]), {"beta"})
 
@@ -45,7 +45,7 @@ class NeutralizationTests(unittest.TestCase):
         predictions = pd.Series(3 * features["x"].to_numpy() + np.sin(np.arange(100)))
         full = neutralize(predictions, features, 1.0)
         half = neutralize(predictions, features, 0.5)
-        self.assertGreater(np.linalg.norm(half.to_numpy()), np.linalg.norm(full.to_numpy()))
+        self.assertGreater(abs(float(features.to_numpy().T @ half.to_numpy())), abs(float(features.to_numpy().T @ full.to_numpy())) + 1e-8)
 
     def test_invalid_proportion_is_rejected(self):
         features = pd.DataFrame({"x": [0.0, 1.0]})

@@ -112,6 +112,15 @@ def build_predict_fn(models: dict, features: list[str], weights: dict | None = N
     return predict
 
 
+def _purge_eras_for_target(target: str) -> int:
+    """Return Numerai's documented walk-forward purge for the target horizon.
+
+    The pinned v5.2 generic target and explicit *_20 targets are 20D;
+    explicit *_60 targets require the longer 60D purge.
+    """
+    return 16 if target.endswith("_60") else 8
+
+
 def _target_weights(train: pd.DataFrame, features: list[str], targets: list[str]) -> dict:
     """Weight each target by its walk-forward validation Sharpe (clipped >=0).
 
@@ -120,10 +129,10 @@ def _target_weights(train: pd.DataFrame, features: list[str], targets: list[str]
     """
     if len(targets) == 1:
         return {targets[0]: 1.0}
-    splitter = cvmod.TimeSeriesSplitGroups(n_splits=4, purge=1)
     sharpes = {}
     for tgt in targets:
         df = train.dropna(subset=[tgt]).reset_index(drop=True)
+        splitter = cvmod.TimeSeriesSplitGroups(n_splits=4, purge=_purge_eras_for_target(tgt))
         tr, te = list(splitter.split(df, groups=df["era"]))[-1]
         m = _lgbm()
         m.fit(df.iloc[tr][features], df.iloc[tr][tgt])
@@ -205,7 +214,9 @@ def _era_wise_cv(train: pd.DataFrame, features: list[str], target: str) -> None:
     """Walk-forward, era-atomic CV reporting mean per-era CORR + Sharpe."""
     print("Running era-wise CV (walk-forward, purged)...")
     df = train.dropna(subset=[target]).reset_index(drop=True)
-    splitter = cvmod.TimeSeriesSplitGroups(n_splits=4, purge=1)
+    splitter = cvmod.TimeSeriesSplitGroups(
+        n_splits=4, purge=_purge_eras_for_target(target)
+    )
     fold_summaries = []
     for k, (tr, te) in enumerate(splitter.split(df, groups=df["era"]), 1):
         m = _lgbm()

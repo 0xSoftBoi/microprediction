@@ -5,6 +5,7 @@ import pandas as pd
 
 from cv import TimeSeriesSplitGroups
 from submit import neutralize
+from streaming_attacker import BreakAttacker
 
 
 class EraSplitTests(unittest.TestCase):
@@ -30,6 +31,41 @@ class EraSplitTests(unittest.TestCase):
             TimeSeriesSplitGroups(purge=-1)
         with self.assertRaisesRegex(ValueError, "distinct eras"):
             list(TimeSeriesSplitGroups(n_splits=3).split(np.zeros((4, 1)), groups=["era1", "era2", "era3", "era3"]))
+
+
+class StreamingAttackerTests(unittest.TestCase):
+    def test_rejects_invalid_warmup_and_cusum_parameters(self):
+        with self.assertRaises(ValueError):
+            BreakAttacker(warmup=1)
+        with self.assertRaises(ValueError):
+            BreakAttacker(cusum_k=-0.1)
+        with self.assertRaises(ValueError):
+            BreakAttacker(variance_k=-0.1)
+
+    def test_level_and_variance_shifts_raise_monotone_score(self):
+        reference = np.tile([-1.0, 1.0], 25)
+        unchanged = BreakAttacker(warmup=50)
+        shifted = BreakAttacker(warmup=50)
+        for value in reference:
+            unchanged.tick(value)
+            shifted.tick(value)
+        baseline_scores = []
+        shifted_scores = []
+        for value in np.tile([-1.0, 1.0], 30):
+            unchanged.tick(value)
+            baseline_scores.append(unchanged.predict())
+        for value in np.tile([-3.0, 3.0], 30):
+            shifted.tick(value)
+            shifted_scores.append(shifted.predict())
+        self.assertGreater(shifted_scores[-1], baseline_scores[-1])
+        self.assertTrue(all(a <= b for a, b in zip(shifted_scores, shifted_scores[1:])))
+
+    def test_non_finite_observations_are_ignored(self):
+        detector = BreakAttacker(warmup=2)
+        detector.tick(0.0)
+        detector.tick(1.0)
+        detector.tick(float("nan"))
+        self.assertEqual(detector.predict(), 0.0)
 
 
 class NeutralizationTests(unittest.TestCase):
